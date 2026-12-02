@@ -1,0 +1,12 @@
+/data/
+/test-data/
+/ios/build/
+/ios/Payload/
+/ios/*.xcodeproj/
+*.ipa
+*.pem
+__pycache__/
+.env
+*.db
+*.db-wal
+*.db-shm
