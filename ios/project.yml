@@ -1,0 +1,20 @@
+name: Target160Plus
+options:
+  deploymentTarget:
+    iOS: '16.0'
+targets:
+  Target160Plus:
+    type: application
+    platform: iOS
+    sources: [Target160Plus.swift]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.target150.personal.study
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: 目标160+
+        INFOPLIST_KEY_NSCameraUsageDescription: 拍摄错题供识别使用
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: 选取错题图片
+        TARGETED_DEVICE_FAMILY: '1,2'
+        MARKETING_VERSION: '0.2.0'
+        CURRENT_PROJECT_VERSION: '2'
+        SWIFT_VERSION: '5.0'
