@@ -1,0 +1,28 @@
+name: Build unsigned Target160Plus IPA
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: |
+          cd ios
+          xcodegen generate
+          xcodebuild -project Target160Plus.xcodeproj -scheme Target160Plus -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/Target160Plus.app Payload/
+          zip -qr Target160Plus-B002-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Target160Plus-B002-unsigned
+          path: ios/Target160Plus-B002-unsigned.ipa
