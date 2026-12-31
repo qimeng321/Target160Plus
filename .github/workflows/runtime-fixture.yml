@@ -1,0 +1,20 @@
+name: isolated root systemd release-gate fixture
+on:
+  push:
+    branches: [target160-ci-root-systemd-fixture-20270101]
+permissions:
+  contents: read
+jobs:
+  isolated-root-fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Verify audited exact test inputs
+        run: sha256sum -c SHA256SUMS.txt
+      - name: Install hash-pinned wheels into isolated directory
+        run: |
+          python3.12 -m venv "$RUNNER_TEMP/wheel-env"
+          "$RUNNER_TEMP/wheel-env/bin/python" -m pip install --only-binary=:all: --require-hashes --no-deps -r locked-requirements.txt --target "$RUNNER_TEMP/locked-vendor"
+      - name: Real root and systemd fixture only
+        run: sudo --preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT bash run_runtime_systemd_fixture.sh "$PWD" "$RUNNER_TEMP/locked-vendor"
