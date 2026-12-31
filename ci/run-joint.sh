@@ -99,7 +99,11 @@ tar -xjf "$ROOT/postgresql-16.16.tar.bz2" -C "$ROOT"
 env -i PATH=/usr/bin:/bin HOME="$ROOT" LANG=C.UTF-8 GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 \
   git -c protocol.file.allow=never clone --quiet --depth 1 --branch v0.6.0 https://github.com/pgvector/pgvector.git "$ROOT/vector"
 [[ "$(git -C "$ROOT/vector" rev-parse HEAD)" == 281d4fcf60e2f037fa09d62be2543bb4d7511f2b ]]
+# Upstream make install uses mkdir -p, so our intentionally private umask
+# makes all new public PG installation directories 0700. Normalize ONLY this
+# freshly built public software subtree, never the private lab/state or host.
 sudo -n chown -R root:root "$ROOT/package-stage"
+sudo -n find "$ROOT/package-stage/usr/lib/postgresql/16" -type d -exec chmod 0755 {} +
 sudo -n chmod -R go-w "$ROOT/package-stage"
 # Fresh CI-only accounts, never an existing production identity.
 ! getent passwd ubuntu >/dev/null || { echo 'REFUSED existing ubuntu CI identity'; exit 2; }
