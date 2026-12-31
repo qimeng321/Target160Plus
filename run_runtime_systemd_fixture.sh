@@ -6,16 +6,21 @@ umask 022
 [[ $# == 2 && $(id -u nobody) == 65534 && $(id -g nobody) == 65534 ]] || exit 2
 src=$(realpath -e -- "$1"); vendor=$(realpath -e -- "$2")
 [[ $(/usr/bin/python3 -c 'import sys;print(".".join(map(str,sys.version_info[:2])))') == 3.12 ]] || exit 2
-root=$(mktemp -d /opt/target160-runtime-FIXTURE-XXXXXXXX); chmod 0755 "$root"
+for base in / /etc /etc/systemd /etc/systemd/system /usr /usr/bin; do
+  [[ $(stat -c %u "$base") == 0 && $((8#$(stat -c %a "$base") & 022)) == 0 ]] || { echo "REFUSED_UNTRUSTED_HOST_PARENT $base"; exit 2; }
+done
+# GitHub hosted /opt may be runner-writable: create fixture beneath protected /etc only.
+root=$(mktemp -d /etc/target160-runtime-FIXTURE-XXXXXXXX); chmod 0755 "$root"
 nonce=${root##*-}; nonce=${nonce,,}; unit=target160-fixture-${nonce}.service; path=/etc/systemd/system/$unit
 [[ ! -e $path && ! -L $path ]] || { rmdir "$root"; exit 2; }
 created=0
 cleanup(){ rc=$?; trap - EXIT; if [[ $created == 1 ]]; then systemctl stop "$unit" || true; rm -f -- "$path"; systemctl daemon-reload || true; fi; rm -rf -- "$root"; exit "$rc"; }; trap cleanup EXIT
-install -m0644 -o root -g root "$src/target160_release_auth.py" "$src/target160_runtime_fs_fixture.py" "$src/test_runtime_fs_fixture.py" "$src/test_target160_release_auth_fixture.py" "$root/"
+install -m0644 -o root -g root "$src/target160_release_auth.py" "$src/target160_runtime_fs_fixture.py" "$src/test_runtime_fs_fixture.py" "$src/test_target160_release_auth_fixture.py" "$src/target160_runtime_guard.py" "$src/test_runtime_guard_fixture.py" "$root/"
 [[ -z $(find "$vendor" ! -type d ! -type f -print -quit) ]] || exit 2
 mkdir "$root/vendor"; cp -a -- "$vendor/." "$root/vendor/"; chown -R root:root "$root/vendor"; find "$root/vendor" -type d -exec chmod 0755 {} +; find "$root/vendor" -type f -exec chmod 0644 {} +
 /usr/bin/python3 -I -B -c 'import sys,runpy;root=sys.argv[1];sys.path[:0]=[root,root+"/vendor"];sys.argv=[root+"/test_runtime_fs_fixture.py","--require-root"];runpy.run_path(sys.argv[0],run_name="__main__")' "$root"
 /usr/bin/python3 -I -B -c 'import sys,runpy;root=sys.argv[1];sys.path[:0]=[root,root+"/vendor"];sys.argv=[root+"/test_target160_release_auth_fixture.py"];runpy.run_path(sys.argv[0],run_name="__main__")' "$root"
+/usr/bin/python3 -I -B -c 'import sys,runpy;root=sys.argv[1];sys.path[:0]=[root,root+"/vendor"];sys.argv=[root+"/test_runtime_guard_fixture.py"];runpy.run_path(sys.argv[0],run_name="__main__")' "$root"
 printf '%s\n' '{"fixture_only":true}' > "$root/role.json"; chown root:65534 "$root/role.json"; chmod 0640 "$root/role.json"
 cat > "$root/check.py" <<'PY'
 import sys,os
