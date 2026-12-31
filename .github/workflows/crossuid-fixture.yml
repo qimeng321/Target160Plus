@@ -1,0 +1,14 @@
+name: independent PostgreSQL cross UID synthetic fixture
+on:
+  push:
+    branches: [target160-ci-pg-crossuid-fixture-20270101]
+permissions:
+  contents: read
+jobs:
+  isolated-crossuid-fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Build exact PostgreSQL and run disposable synthetic fixture
+        run: bash fixture/run.sh
