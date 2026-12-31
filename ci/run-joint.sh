@@ -6,7 +6,7 @@ export LC_ALL=C.UTF-8 LANG=C.UTF-8
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 ORT_DISABLE_TELEMETRY=1
 export PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_CONFIG_FILE=/dev/null
-[[ ${GITHUB_ACTIONS:-} == true && ${GITHUB_REPOSITORY:-} == qimeng321/Target160Plus && ${GITHUB_REF:-} == refs/heads/target160-ci-approval-origin-e8c4-20261231 && ${RUNNER_OS:-} == Linux && ${RUNNER_ENVIRONMENT:-} == github-hosted ]]
+[[ ${GITHUB_ACTIONS:-} == true && ${GITHUB_REPOSITORY:-} == qimeng321/Target160Plus && ${GITHUB_REF:-} == refs/heads/target160-ci-attempt-reason-b698-20270101 && ${RUNNER_OS:-} == Linux && ${RUNNER_ENVIRONMENT:-} == github-hosted ]]
 [[ $(uname -m) == x86_64 ]]
 . /etc/os-release
 [[ "$ID" == ubuntu && "$VERSION_ID" == 24.04 ]]
@@ -41,9 +41,9 @@ h=hashlib.sha256()
 with out.open('xb') as f:
     for p in parts:
         b=p.read_bytes();h.update(b);f.write(b)
-assert out.stat().st_size==3757549 and h.hexdigest()=='e8c4e075e0e1f95d79678b3b5efa09f066fcc153b5d6fb20a4a24e68c7442741'
+assert out.stat().st_size==3757648 and h.hexdigest()=='b69824c445722baba62b0db8764bfe84dbdcdf45cdc708e98a8be4a3e12e6754'
 PY
-echo "6ab99fc26f8bc9fbc14c5096a4bb7eb34d0fc4467765050faf6bb00004b1bc45  $HERE/joint-tool.zip" | sha256sum -c -
+echo "8cfa75d80e4b302b9877ea076835486dfa434220f8c7e7c259d064e2d48fff31  $HERE/joint-tool.zip" | sha256sum -c -
 unzip -q "$HERE/joint-tool.zip" -d "$TOOL"
 (cd "$TOOL" && sha256sum -c SHA256SUMS.txt)
 unzip -p "$SRC" target160/admin-v1/dependencies/install_offline.py >"$ROOT/install_offline.py"
