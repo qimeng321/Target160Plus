@@ -1,0 +1,100 @@
+name: Synthetic HTML form Origin proof
+on:
+  push:
+    branches: [target160-origin-browser-proof-20261231]
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: synthetic-form-origin-proof-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  browser-proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - name: Run real installed Chromium with isolated local HTTPS
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          WORK=$(mktemp -d "$RUNNER_TEMP/form-origin-proof.XXXXXXXX")
+          trap 'rm -rf -- "$WORK"' EXIT
+          export WORK
+          BROWSER=$(command -v google-chrome || command -v chromium || command -v chromium-browser)
+          test -x "$BROWSER"
+          "$BROWSER" --version
+          export BROWSER
+          python3 -m venv "$WORK/venv"
+          "$WORK/venv/bin/python" -m pip install --disable-pip-version-check --no-input 'playwright==1.51.0'
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -addext 'subjectAltName=IP:127.0.0.1,DNS:localhost' -keyout "$WORK/key.pem" -out "$WORK/cert.pem" >/dev/null 2>&1
+          cat > "$WORK/proof.py" <<'PY'
+          import asyncio,html,hmac,json,os,secrets,ssl,threading
+          from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+          from http.cookies import SimpleCookie
+          from pathlib import Path
+          from urllib.parse import urlsplit,parse_qs
+          from importlib.metadata import version
+          from playwright.async_api import async_playwright
+          WORK=Path(os.environ['WORK']); TOKENS={}; RECORDS=[]; PASSES=[]
+          PASSWORD='synthetic-fixture-password-only'
+          POLICY={'old':'no-referrer','fixed':'same-origin','bad-csrf':'same-origin','no-cookie':'same-origin'}
+          CSP="default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+          class Handler(BaseHTTPRequestHandler):
+              def log_message(self,*a):pass
+              def send_doc(self,status,policy,body,cookie=None):
+                  data=body.encode();self.send_response(status)
+                  self.send_header('Content-Type','text/html; charset=utf-8');self.send_header('Content-Length',str(len(data)))
+                  self.send_header('Cache-Control','no-store');self.send_header('Content-Security-Policy',CSP);self.send_header('Referrer-Policy',policy)
+                  if cookie:self.send_header('Set-Cookie',cookie)
+                  self.end_headers();self.wfile.write(data)
+              def do_GET(self):
+                  u=urlsplit(self.path);case=u.path.removeprefix('/')
+                  if u.query or case not in POLICY:return self.send_doc(404,'no-referrer','not found')
+                  t=secrets.token_urlsafe(24);TOKENS[case]=t
+                  self.send_doc(200,POLICY[case],f'<form method="post" action="/{case}/submit"><input type="hidden" name="csrf" value="{html.escape(t)}"><label>Password<input name="password" type="password"></label><button type="submit">Submit</button></form>',f'__Host-form-test-csrf={t}; Path=/; Secure; HttpOnly; SameSite=Strict')
+              def do_POST(self):
+                  u=urlsplit(self.path);bits=u.path.strip('/').split('/');case=bits[0]
+                  if len(bits)!=2 or bits[1]!='submit' or case not in POLICY:return self.send_doc(404,'no-referrer','not found')
+                  origin=self.headers.get('Origin');oc='exact' if origin==ORIGIN else 'null' if origin=='null' else 'absent' if origin is None else 'other'
+                  form=self.headers.get('Content-Type','').split(';')[0]=='application/x-www-form-urlencoded'
+                  try:
+                      n=int(self.headers.get('Content-Length','0'));assert 0<=n<=4096
+                      vals=parse_qs(self.rfile.read(n).decode(),keep_blank_values=True,strict_parsing=True,max_num_fields=8)
+                      ck=SimpleCookie();ck.load(self.headers.get('Cookie','')); item=ck.get('__Host-form-test-csrf')
+                      target=TOKENS.get(case,''); valid=bool(target and item and set(vals)=={'csrf','password'} and all(len(v)==1 for v in vals.values()) and hmac.compare_digest(item.value,target) and hmac.compare_digest(vals['csrf'][0],target));pw=vals.get('password')==[PASSWORD]
+                  except Exception:valid=False;pw=False;item=None
+                  good=bool(origin==ORIGIN and len(self.headers.get_all('Origin',[]))==1 and not u.query and form and valid and pw and case not in PASSES)
+                  status=200 if good else 403
+                  if good:PASSES.append(case)
+                  RECORDS.append({'case':case,'origin':oc,'cookie_present':item is not None,'csrf_cookie_form_match':bool(valid),'strict_origin_matches':origin==ORIGIN,'status':status})
+                  self.send_doc(status,POLICY[case],'synthetic accepted' if good else 'synthetic refused', '__Host-form-test-csrf=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0' if good else None)
+          srv=ThreadingHTTPServer(('127.0.0.1',0),Handler);ORIGIN=f'https://127.0.0.1:{srv.server_address[1]}'
+          tls=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);tls.load_cert_chain(WORK/'cert.pem',WORK/'key.pem');srv.socket=tls.wrap_socket(srv.socket,server_side=True)
+          thread=threading.Thread(target=srv.serve_forever,daemon=True);thread.start()
+          async def main():
+              async with async_playwright() as p:
+                  browser=await p.chromium.launch(executable_path=os.environ['BROWSER'],headless=True)
+                  try:
+                      print(json.dumps({'playwright':version('playwright'),'actual_browser_version':browser.version,'scope':'standalone synthetic browser form; no project source/PG/client'}))
+                      for case in POLICY:
+                          ctx=await browser.new_context(ignore_https_errors=True,service_workers='block')
+                          async def gate(route):
+                              u=urlsplit(route.request.url)
+                              if u.scheme+'://'+u.netloc==ORIGIN:await route.continue_()
+                              else:await route.abort()
+                          await ctx.route('**/*',gate);page=await ctx.new_page();r=await page.goto(ORIGIN+'/'+case);assert r.status==200 and r.headers['referrer-policy']==POLICY[case]
+                          cookies=await ctx.cookies([ORIGIN]);c=[v for v in cookies if v['name']=='__Host-form-test-csrf'];assert len(c)==1 and c[0]['secure'] and c[0]['httpOnly'] and c[0]['sameSite']=='Strict'
+                          if case=='bad-csrf':await page.locator('input[name=csrf]').evaluate("e => e.value='deliberate-invalid-synthetic-token'")
+                          if case=='no-cookie':await ctx.clear_cookies(name='__Host-form-test-csrf')
+                          await page.get_by_label('Password').fill(PASSWORD)
+                          async with page.expect_response(lambda res:urlsplit(res.url).path=='/'+case+'/submit' and res.request.method=='POST') as wait:await page.get_by_role('button',name='Submit').click()
+                          res=await wait.value;await page.wait_for_load_state('domcontentloaded');assert res.status==RECORDS[-1]['status'];await ctx.close()
+                      print(json.dumps({'actual_browser_form_records':RECORDS,'accepted_cases':PASSES},sort_keys=True))
+                      expected=[('old','null',True,True,403),('fixed','exact',True,True,200),('bad-csrf','exact',True,False,403),('no-cookie','exact',False,False,403)]
+                      assert [(x['case'],x['origin'],x['cookie_present'],x['csrf_cookie_form_match'],x['status']) for x in RECORDS]==expected and PASSES==['fixed']
+                      print('PASS_ACTUAL_BROWSER_STANDALONE_SYNTHETIC_ORIGIN_CONTRACT_ONLY')
+                  finally:await browser.close()
+          try:asyncio.run(main())
+          finally:srv.shutdown();srv.server_close();thread.join(timeout=5)
+          PY
+          "$WORK/venv/bin/python" -I -B "$WORK/proof.py"
