@@ -47,7 +47,7 @@ assert len(reports)==1
 p=pathlib.Path(reports[0]);s=p.lstat()
 assert p.resolve()==p and stat.S_ISREG(s.st_mode) and s.st_uid==0 and stat.S_IMODE(s.st_mode)==0o600 and 0<s.st_size<=32768
 raw=p.read_bytes();d=json.loads(raw)
-assert type(d) is dict and d.get('source_sha256')=='9e4b891f3339243c76b36e911e47e90c22ddaf766ed1423eeab0bc7161399a36'
+assert type(d) is dict and d.get('source_sha256')=='e8c4e075e0e1f95d79678b3b5efa09f066fcc153b5d6fb20a4a24e68c7442741'
 assert d.get('production_runtime_allowed') is False and d.get('full_joint_memory_floor_mib')==3584
 assert d.get('network_namespace_isolated') is True and d.get('start_available_mib',0)>=3584
 # Native PG failure classifier: only fixed labels/counts; no private log text,

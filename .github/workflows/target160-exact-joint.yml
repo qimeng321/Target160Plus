@@ -1,16 +1,16 @@
-name: Target160 1.5.0 isolated synthetic joint
+name: Target160 1.5.0 approval-origin isolated synthetic joint
 on:
   push:
-    branches: [target160-ci-v150-joint-20261231]
+    branches: [target160-ci-approval-origin-e8c4-20261231]
     paths: ['.github/workflows/target160-exact-joint.yml', 'ci/**']
 permissions:
   contents: read
 concurrency:
-  group: target160-v150-synthetic-joint
+  group: target160-approval-origin-e8c4-synthetic-joint
   cancel-in-progress: false
 jobs:
   exact-joint:
-    if: github.repository == 'qimeng321/Target160Plus' && github.event.repository.private == false && github.ref == 'refs/heads/target160-ci-v150-joint-20261231'
+    if: github.repository == 'qimeng321/Target160Plus' && github.event.repository.private == false && github.ref == 'refs/heads/target160-ci-approval-origin-e8c4-20261231'
     runs-on: ubuntu-24.04
     timeout-minutes: 38
     steps:
