@@ -78,7 +78,7 @@ items={
 'vocab.txt':('45bbac6b341c319adc98a532532882e91a9cefc0329aa57bac9ae761c27b291c',109540)}
 for n,(sha,size) in items.items():
     f=dest/n
-    subprocess.run(['curl','-q','--silent','--show-error','--fail','--location','--proto','=https','--proto-redir','=https','--connect-timeout','15','--max-time','150','--retry','1','--max-filesize',str(size),'-o',str(f),f'https://huggingface.co/Qdrant/bge-small-zh-v1.5/resolve/{rev}/{n}'],check=True)
+    subprocess.run(['curl','-q','--silent','--show-error','--fail','--location','--proto','=https','--proto-redir','=https','--connect-timeout','15','--max-time','150','--retry','1','--max-filesize',str(max(size,4096)),'-o',str(f),f'https://huggingface.co/Qdrant/bge-small-zh-v1.5/resolve/{rev}/{n}'],check=True)
     with f.open('rb') as q:assert f.stat().st_size==size and hashlib.file_digest(q,'sha256').hexdigest()==sha
 print('OFFICIAL_BGE_SEVEN_EXACT_BYTES PASS')
 PY
