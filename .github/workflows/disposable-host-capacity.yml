@@ -1,0 +1,81 @@
+name: disposable Ubuntu host capacity audit
+on:
+  push:
+    branches: [target160-ci-disposable-host-check-20270101]
+    paths: ['.github/workflows/disposable-host-capacity.yml']
+permissions: {}
+jobs:
+  host-only:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Observe actual disposable VM CPU memory platform and pinned PostgreSQL availability
+        shell: bash
+        run: |
+          set -euo pipefail
+          . /etc/os-release
+          printf 'OS=%s %s\n' "$ID" "$VERSION_ID"
+          [[ "$ID" == ubuntu && "$VERSION_ID" == 24.04 && "$(uname -m)" == x86_64 ]]
+          [[ "$(cat /proc/1/comm)" == systemd ]]
+          systemd-detect-virt --vm
+          sudo -n true
+          /usr/bin/python3.12 -c 'import sys;print("PYTHON",sys.version.split()[0]);assert sys.version_info[:2]==(3,12)'
+          nproc
+          python3.12 - <<'PY'
+          from pathlib import Path
+          mib=1024**2
+          vals={r.split(":")[0]:int(r.split()[1])*1024 for r in Path("/proc/meminfo").read_text().splitlines() if r.startswith(("MemTotal:","MemAvailable:"))}
+          available=vals["MemAvailable"]
+          membership=Path("/proc/self/cgroup").read_text().strip()
+          assert membership.startswith("0::/") and "\n" not in membership
+          base=Path("/sys/fs/cgroup")
+          p=base/membership.removeprefix("0::/")
+          assert p.is_dir() and (base in p.parents or p==base)
+          while True:
+              cap=p/"memory.max"
+              if cap.exists():
+                  maximum=cap.read_text().strip()
+                  if maximum!="max": available=min(available,max(0,int(maximum)-int((p/"memory.current").read_text())))
+              else: assert p==base and "memory" in (base/"cgroup.controllers").read_text().split()
+              if p==base: break
+              p=p.parent
+          print("MEMORY_TOTAL_MIB",vals["MemTotal"]//mib)
+          print("EFFECTIVE_AVAILABLE_MIB",available//mib)
+          assert available>=3584*mib
+          PY
+          printf 'OPT_MODE_OWNER='; stat -c '%a %U' /opt
+          printf 'ROOT_FS_AVAILABLE_MIB='; df -m --output=avail / | tail -1
+          test ! -e /www/server/panel
+          if [[ -x /usr/lib/postgresql/16/bin/postgres ]]; then /usr/lib/postgresql/16/bin/postgres --version; else echo 'POSTGRES16_NOT_INSTALLED'; fi
+          for f in /usr/share/postgresql/16/extension/vector.control /usr/share/postgresql/16/extension/pg_trgm.control; do
+            if [[ -f "$f" ]]; then printf '%s: ' "${f##*/}"; grep '^default_version' "$f" || true; else printf '%s NOT_INSTALLED\n' "${f##*/}"; fi
+          done
+          apt-cache policy postgresql-16 postgresql-16-pgvector || true
+          echo PLATFORM_AND_MEMORY_PASS_NONPRODUCTION_ONLY
+      - name: Real independent ext4 data mount check on this disposable runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d "$RUNNER_TEMP/target160-host-audit.XXXXXXXX")"
+          img="$work/data.img"
+          mnt="$work/data"
+          mkdir "$mnt"
+          cleanup() { if mountpoint -q "$mnt"; then sudo umount "$mnt" || return; fi; rm -f -- "$img"; rmdir "$mnt" "$work"; }
+          trap cleanup EXIT
+          free="$(df -B1 --output=avail "$work" | tail -1 | tr -d ' ')"
+          [[ "$free" -ge $((10*1024*1024*1024)) ]] || { echo HOST_DISK_INSUFFICIENT_FOR_SAFE_8GIB_FIXTURE; exit 2; }
+          fallocate -l 8G "$img"
+          [[ -f "$img" && ! -L "$img" ]]
+          mkfs.ext4 -q -F "$img"
+          sudo mount -o loop,nodev,nosuid "$img" "$mnt"
+          sudo chmod 0755 "$mnt"
+          sudo chown root:root "$mnt"
+          findmnt -n -o FSTYPE,OPTIONS --target "$mnt"
+          [[ "$(stat -c %d "$mnt")" != "$(stat -c %d /)" ]]
+          [[ "$(stat -c %u "$mnt")" == 0 ]]
+          avail="$(df -B1 --output=avail "$mnt" | tail -1 | tr -d ' ')"
+          echo DATA_FREE_MIB=$((avail/1024/1024))
+          [[ "$avail" -ge $((6144*1024*1024)) ]]
+          echo INDEPENDENT_EXT4_MOUNT_PASS_NONPRODUCTION_ONLY
+      - name: Explicit scope
+        run: echo 'HOST_CAPACITY_ONLY; NOT_RUN_INSTALLER; NOT_RUN_REAL_REBOOT; NOT_RUN_OAUTH; NOT_PRODUCTION'
